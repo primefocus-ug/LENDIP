@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% load aba_filters humanize %}
+
+{% block title %}Cash Flow Report{% endblock %}
+{% block page_title %}Cash In / Cash Out Report{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'reports:index' %}" class="btn btn-secondary btn-sm">← Reports</a>
+  <button onclick="window.print()" class="btn btn-secondary btn-sm">Print</button>
+{% endblock %}
+
+{% block content %}
+<div class="card mb-3">
+  <div class="card-body" style="padding:14px 20px;">
+    <form method="get" class="flex gap-2" style="align-items:flex-end;">
+      <div>
+        <label style="display:block;margin-bottom:4px;">From</label>
+        <input type="date" name="date_from" value="{{ date_from }}" style="margin-bottom:0;width:160px;">
+      </div>
+      <div>
+        <label style="display:block;margin-bottom:4px;">To</label>
+        <input type="date" name="date_to" value="{{ date_to }}" style="margin-bottom:0;width:160px;">
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm" style="align-self:flex-end;">Filter</button>
+    </form>
+  </div>
+</div>
+
+<div class="metrics-grid mb-3">
+  <div class="metric-card green">
+    <div class="metric-label">Cash In</div>
+    <div class="metric-value green" style="font-size:20px;">{{ total_cash_in|ugx }}</div>
+    <div class="metric-sub">Payments received</div>
+  </div>
+  <div class="metric-card red">
+    <div class="metric-label">Cash Out</div>
+    <div class="metric-value red" style="font-size:20px;">{{ total_cash_out|ugx }}</div>
+    <div class="metric-sub">Disbursed amount less processing fees</div>
+  </div>
+  <div class="metric-card amber">
+    <div class="metric-label">Processing Fees</div>
+    <div class="metric-value amber" style="font-size:20px;">{{ total_processing_fees|ugx }}</div>
+    <div class="metric-sub">Fee revenue on disbursements</div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><span class="card-title">Cash In / Cash Out Ledger</span></div>
+  <div class="table-wrap">
+    {% if ledger %}
+    <table class="aba-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Type</th>
+          <th>Loan #</th>
+          <th>Client</th>
+          <th>Description</th>
+          <th>Cash In / Out</th>
+          <th>Office Charge</th>
+          <th>Principal</th>
+          <th>Interest</th>
+          <th>Penalty</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in ledger %}
+        <tr>
+          <td>{{ row.date }}</td>
+          <td>{{ row.type }}</td>
+          <td class="mono">{{ row.loan.loan_number }}</td>
+          <td>{{ row.client.full_name }}</td>
+          <td>{{ row.description }}</td>
+          <td class="mono">
+            {% if row.cash_in %}<span style="color:var(--green-400);">In: {{ row.cash_in|ugx_plain }}</span><br>{% endif %}
+            {% if row.cash_out %}<span style="color:var(--red-400);">Out: {{ row.cash_out|ugx_plain }}</span>{% endif %}
+          </td>
+          <td class="mono">{{ row.cash_in|ugx_plain }}</td>
+          <td class="mono" style="color:var(--amber-400);">{{ row.cash_out|ugx_plain }}</td>
+          <td class="mono" style="color:var(--red-400);">{{ row.penalty|ugx_plain }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state"><p>No ledger entries found for the selected period.</p></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

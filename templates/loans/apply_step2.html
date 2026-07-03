@@ -1,0 +1,455 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Apply — {{ client.full_name }}{% endblock %}
+{% block page_title %}Loan Application — Step 2 of 4: {{ client.full_name }}{% endblock %}
+
+{% block content %}
+<style>
+  .wizard-progress { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:6px; }
+  .wizard-chip { display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-secondary); font-size:12px; font-weight:600; }
+  .wizard-chip.active { background:var(--accent-soft); color:var(--accent); border-color:rgba(37,99,235,0.24); }
+  .wizard-grid { display:grid; grid-template-columns:1.1fr 0.95fr; gap:18px; align-items:start; }
+  .wizard-required { padding:10px 12px; border-left:3px solid var(--accent); background:var(--surface-2); border-radius:8px; margin-bottom:12px; }
+  .wizard-required strong { display:block; margin-bottom:4px; }
+  .wizard-footer { display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:12px; border-top:1px solid var(--border); margin-top:12px; }
+  .wizard-section { padding:12px 0; }
+  .office-tier-row.tier-match { background: rgba(37,99,235,0.06); font-weight:700; }
+  .wizard-section + .wizard-section { border-top:1px solid var(--border); margin-top:10px; padding-top:14px; }
+  .form-row { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start; }
+  .form-row .form-group { min-width:0; }
+  @media (max-width: 1024px) { .wizard-grid { grid-template-columns:1fr; } }
+</style>
+<div class="card">
+  <div class="card-header">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+      <div>
+        <span class="card-title">Step 2 of 4 · Loan Terms</span>
+        <div class="wizard-progress">
+          <span class="wizard-chip">1. Client</span>
+          <span>→</span>
+          <span class="wizard-chip active">2. Loan Terms</span>
+          <span>→</span>
+          <span class="wizard-chip">3. Security</span>
+          <span>→</span>
+          <span class="wizard-chip">4. Review</span>
+        </div>
+      </div>
+      <div class="text-sm text-muted">{{ client.full_name }} · {{ client.client_number }}</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="wizard-grid">
+      <div>
+        <div class="wizard-section">
+          <div class="text-sm text-muted mb-2">{% if loan %}Existing draft found — continue from saved loan.{% else %}No draft yet — start by saving loan terms.{% endif %}</div>
+          <form id="loan-params-form" method="post"
+                hx-get="{% url 'loans:schedule_preview' %}"
+                hx-trigger="change delay:400ms"
+                hx-target="#schedule-preview"
+                hx-include="#loan-params-form">
+            {% csrf_token %}
+
+            <div class="form-group">
+              <label for="product">Loan Product</label>
+              <select name="product" id="product" class="select2-init">
+                <option value="">— Select product —</option>
+                {% for p in products %}
+                <option value="{{ p.pk }}"
+                        data-min="{{ p.min_amount }}"
+                        data-max="{{ p.max_amount }}"
+                        data-rate="{{ p.interest_rate_monthly|floatformat:0 }}"
+                        data-method="{{ p.get_interest_method_display }}"
+                        data-fee-rate="{{ p.processing_fee_percent|floatformat:2 }}"
+                        {% if form_data.product and form_data.product.pk == p.pk %}selected{% endif %}>
+                  {{ p.name }} — {{ p.interest_rate_monthly|floatformat:0 }}%/mo ({{ p.get_interest_method_display }})
+                </option>
+                {% endfor %}
+              </select>
+              <div class="form-hint" id="product-hint"></div>
+            </div>
+
+            <div class="form-group">
+              <label for="principal">Loan Amount (UGX)</label>
+              <input type="number" name="principal" id="principal"
+                     value="{{ form_data.principal|default:'' }}"
+                     placeholder="e.g. 1000000" min="0" step="1000">
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="term_months">Term (Months)</label>
+                <input type="number" name="term_months" id="term_months"
+                       value="{{ form_data.term_months|default:6 }}"
+                       min="1" max="60">
+              </div>
+              <div class="form-group">
+                <label for="frequency">Repayment Frequency</label>
+                <select name="frequency" id="frequency" class="select2-init">
+                  <option value="">— Select frequency —</option>
+                  <option value="DAILY"    {% if form_data.frequency == 'DAILY'    %}selected{% endif %}>Daily</option>
+                  <option value="WEEKLY"   {% if form_data.frequency == 'WEEKLY'   %}selected{% endif %}>Weekly</option>
+                  <option value="BIWEEKLY" {% if form_data.frequency == 'BIWEEKLY' %}selected{% endif %}>Bi-Weekly</option>
+                  <option value="MONTHLY"  {% if form_data.frequency == 'MONTHLY'  %}selected{% endif %}>Monthly</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="purpose">Loan Purpose</label>
+              <textarea name="purpose" id="purpose" rows="2"
+                        placeholder="What will the client use this loan for?">{{ form_data.purpose|default:'' }}</textarea>
+            </div>
+
+            <div class="wizard-section" id="processing-fee-summary" style="padding:12px 14px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2);">
+              <div class="card-subtitle"><strong>Fee Summary</strong></div>
+              <div style="margin-top:8px; display:grid; gap:6px; font-size:14px;">
+                <div><strong>Processing Fee:</strong> <span id="processing-fee-amount">UGX {{ processing_fee|default:0|floatformat:0|intcomma }}</span></div>
+                <div><strong>Net disbursed:</strong> <span id="net-disbursement-amount">UGX {{ processing_fee|default:0|floatformat:0|intcomma }}</span></div>
+                <div class="text-sm text-muted" id="processing-fee-source">Applied from {{ fee_source|default:"company settings" }}.</div>
+              </div>
+            </div>
+
+            {% if office_charge_tiers %}
+            <div class="wizard-section" style="margin-top:16px;">
+              <div class="card-subtitle"><strong>Current Processing Charge Rates</strong></div>
+              <div style="margin-top:8px; overflow-x:auto;">
+                <table style="width:100%; font-size:12px; border-collapse:collapse;">
+                  <thead>
+                    <tr style="background:var(--surface-2); border-bottom:1px solid var(--border);">
+                      <th style="padding:8px; text-align:left; font-weight:600;">Loan Amount Range</th>
+                      <th style="padding:8px; text-align:right; font-weight:600;">Office Charge</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for tier in office_charge_tiers %}
+                    <tr class="office-tier-row" data-min="{{ tier.min_amount }}" data-max="{% if tier.max_amount %}{{ tier.max_amount }}{% endif %}" data-charge="{{ tier.office_charge }}" style="border-bottom:1px solid var(--border);">
+                      <td style="padding:8px;">
+                        {% if tier.max_amount %}
+                          UGX {{ tier.min_amount|floatformat:0|intcomma }} - {{ tier.max_amount|floatformat:0|intcomma }}
+                        {% else %}
+                          UGX {{ tier.min_amount|floatformat:0|intcomma }} and above
+                        {% endif %}
+                      </td>
+                      <td style="padding:8px; text-align:right; font-weight:500;">UGX {{ tier.office_charge|floatformat:0|intcomma }}</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              <div class="text-sm text-muted" style="margin-top:8px;">These rates are set by the administrator and cannot be changed during application.</div>
+            </div>
+            {% endif %}
+
+            <div class="htmx-indicator text-sm text-muted mb-2">
+              <span class="spinner"></span> Calculating schedule…
+            </div>
+
+            <div class="flex gap-2">
+              <button type="submit" name="action" value="save_draft" class="btn btn-secondary">Save Draft</button>
+              <button type="submit" name="action" value="continue" class="btn btn-primary">Continue to Security</button>
+            </div>
+          </form>
+        </div>
+
+        {% if active_loan %}
+        <div class="wizard-section">
+          <div class="card-subtitle"><strong>Existing Active Loan</strong></div>
+          <div style="margin-top:8px;">
+            <div><strong>{{ active_loan.loan_number }}</strong> — Outstanding UGX {{ active_loan.outstanding_balance|floatformat:0|intcomma }}</div>
+            <div class="text-sm text-muted">Status: {{ active_loan.get_status_display }} · Due: {{ active_loan.next_due_date }}</div>
+            {% if can_renew %}
+            <div style="margin-top:8px;">
+              <a href="{% url 'loans:renew' active_loan.pk %}" class="btn btn-warning">Roll over (renew) this loan</a>
+            </div>
+            {% else %}
+            <div class="text-sm mt-2">Contact a manager to perform a renewal if required.</div>
+            {% endif %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+
+      <div>
+        <div class="card" id="schedule-print-card">
+          <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span class="card-title">Amortization Schedule Preview</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Print Schedule</button>
+              <span class="htmx-indicator"><span class="spinner"></span></span>
+            </div>
+          </div>
+          <div id="schedule-preview" data-url="{% url 'loans:schedule_preview' %}">
+            {% if schedule_rows %}
+              {% include "partials/schedule_table.html" %}
+            {% else %}
+            <div class="empty-state" style="padding:32px;">
+              <p>Select a product and enter the loan details to preview the schedule.</p>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card-footer">
+    <div class="wizard-footer">
+      <a href="{% url 'loans:apply' %}" class="btn btn-tertiary">← Back</a>
+      {% if loan %}
+      <a href="{% url 'loans:apply_step3' client.pk %}?draft_id={{ loan.pk }}" class="btn btn-primary">Next Step →</a>
+      {% else %}
+      <a href="#" class="btn btn-primary" onclick="document.getElementById('loan-params-form').submit();return false;">Next Step →</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<script>
+const guarantorModalHTML = `
+<div id="guarantor-modal" class="modal" style="display:none;position:fixed;inset:0;z-index:200;align-items:center;justify-content:center;"> 
+  <div style="background:var(--bg-surface);border:1px solid var(--border);padding:18px;border-radius:8px;width:480px;">
+    <h3 style="margin-bottom:8px;">New Guarantor</h3>
+    <div style="display:grid;gap:8px;">
+      <input name="first_name" placeholder="First name" class="form-control">
+      <input name="last_name" placeholder="Last name" class="form-control">
+      <input name="phone_primary" placeholder="Phone" class="form-control">
+      <input name="max_liability" placeholder="Max liability (UGX)" class="form-control" type="number">
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;">
+        <button id="guarantor-cancel" class="btn btn-secondary">Cancel</button>
+        <button id="guarantor-save" class="btn btn-primary">Create & Add</button>
+      </div>
+    </div>
+  </div>
+</div>`;
+
+const collateralModalHTML = `
+<div id="collateral-modal" class="modal" style="display:none;position:fixed;inset:0;z-index:200;align-items:center;justify-content:center;"> 
+  <div style="background:var(--bg-surface);border:1px solid var(--border);padding:18px;border-radius:8px;width:480px;">
+    <h3 style="margin-bottom:8px;">New Collateral</h3>
+    <div style="display:grid;gap:8px;">
+      <input name="desc" placeholder="Description (e.g. Motorbike)" class="form-control">
+      <input name="value" placeholder="Estimated value (UGX)" class="form-control" type="number">
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;">
+        <button id="collateral-cancel" class="btn btn-secondary">Cancel</button>
+        <button id="collateral-save" class="btn btn-primary">Add Item</button>
+      </div>
+    </div>
+  </div>
+</div>`;
+
+document.addEventListener('DOMContentLoaded', () => {
+  const feeAmountEl = document.getElementById('processing-fee-amount');
+  const netDisbursementEl = document.getElementById('net-disbursement-amount');
+  const feeSourceEl = document.getElementById('processing-fee-source');
+  const productSelect = document.getElementById('product');
+  const principalInput = document.getElementById('principal');
+  const termInput = document.getElementById('term_months');
+  const frequencySelect = document.getElementById('frequency');
+  const schedulePreviewMetaId = 'schedule-preview-meta';
+  let officeChargeTiers = [];
+  try {
+    const tierRows = document.querySelectorAll('table tbody tr.office-tier-row');
+    tierRows.forEach(row => {
+      const min = row.dataset.min ? parseInt(row.dataset.min) : 0;
+      const max = row.dataset.max ? parseInt(row.dataset.max) : null;
+      const charge = row.dataset.charge ? parseInt(row.dataset.charge) : 0;
+      officeChargeTiers.push({ min, max, charge, rowElement: row });
+    });
+  } catch (e) {
+    console.error('Failed to parse office charge tiers:', e);
+  }
+
+  // Function to lookup office charge from tiers
+  const getOfficeCharge = (principal) => {
+    principal = parseFloat(principal) || 0;
+    for (const tier of officeChargeTiers) {
+      if (tier.max === null) {
+        // 'Above' tier
+        if (principal >= tier.min) {
+          return tier.charge;
+        }
+      } else {
+        // Range tier
+        if (principal >= tier.min && principal <= tier.max) {
+          return tier.charge;
+        }
+      }
+    }
+    return 0;
+  };
+
+  const updateProcessingFeeSummary = () => {
+    if (!feeAmountEl || !netDisbursementEl) return;
+    const principal = parseFloat(principalInput?.value || '0') || 0;
+    
+    const meta = document.getElementById(schedulePreviewMetaId);
+    let officeCharge = getOfficeCharge(principal);
+    let sourceText = 'Applied from office charge tiers.';
+    if (meta) {
+      const processingFee = parseFloat(meta.dataset.processingFee || '0') || 0;
+      const feeSource = meta.dataset.processingFeeSource || '';
+      if (processingFee || feeSource) {
+        officeCharge = processingFee;
+        sourceText = feeSource ? `Applied from ${feeSource}.` : 'Processing fee applied.';
+      }
+    }
+
+    const amountText = `UGX ${officeCharge.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+    const netDisbursement = Math.max(0, principal - officeCharge);
+    
+    feeAmountEl.textContent = amountText;
+    netDisbursementEl.textContent = `UGX ${netDisbursement.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+    if (feeSourceEl) {
+      feeSourceEl.textContent = sourceText;
+    }
+
+    // Highlight matched tier row
+    officeChargeTiers.forEach(t => {
+      const matches = (t.max === null) ? (principal >= t.min) : (principal >= t.min && principal <= t.max);
+      if (t.rowElement) {
+        if (matches) t.rowElement.classList.add('tier-match'); else t.rowElement.classList.remove('tier-match');
+      }
+    });
+  };
+
+  [productSelect, principalInput, termInput, frequencySelect].forEach((el) => {
+    el?.addEventListener('input', updateProcessingFeeSummary);
+    el?.addEventListener('change', updateProcessingFeeSummary);
+  });
+
+  document.body.addEventListener('htmx:afterSwap', (event) => {
+    if (event.detail.target && event.detail.target.id === 'schedule-preview') {
+      updateProcessingFeeSummary();
+    }
+  });
+
+  updateProcessingFeeSummary();
+
+  // Autosave draft periodically when form changes
+  (function() {
+    const form = document.getElementById('loan-params-form');
+    let lastSaved = Date.now();
+    let dirty = false;
+    form.addEventListener('input', () => { dirty = true; });
+    const saveDraft = () => {
+      if (!dirty) return;
+      const fd = new FormData(form);
+      fd.append('action', 'save_draft');
+      fetch(window.location.href, { method: 'POST', headers: { 'X-CSRFToken': (document.cookie.match('(^|;)\\s*csrftoken\\s*=\\s*([^;]+)')||[]).pop() }, body: fd })
+        .then(r => { if (r.ok) { dirty = false; lastSaved = Date.now(); showDraftSaved(); } })
+        .catch(e => console.error('Autosave failed', e));
+    };
+    const showDraftSaved = () => {
+      const el = document.createElement('div');
+      el.textContent = 'Draft saved';
+      el.style.position = 'fixed'; el.style.right = '18px'; el.style.bottom = '18px'; el.style.background = 'var(--surface-2)'; el.style.padding = '8px 10px'; el.style.border = '1px solid var(--border)'; el.style.borderRadius = '8px'; el.style.boxShadow = '0 6px 14px rgba(0,0,0,0.06)'; el.style.zIndex = 9999; el.style.fontSize = '13px';
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 2200);
+    };
+    setInterval(saveDraft, 20000);
+  })();
+
+  document.body.insertAdjacentHTML('beforeend', guarantorModalHTML);
+  document.body.insertAdjacentHTML('beforeend', collateralModalHTML);
+
+  const guarantorModal = document.getElementById('guarantor-modal');
+  const collateralModal = document.getElementById('collateral-modal');
+  const newGuarantorBtn = document.getElementById('btn-new-guarantor');
+  const newCollateralBtn = document.getElementById('btn-new-collateral');
+
+  newGuarantorBtn?.addEventListener('click', () => { guarantorModal.style.display = 'flex'; });
+  newCollateralBtn?.addEventListener('click', () => { collateralModal.style.display = 'flex'; });
+
+  document.getElementById('guarantor-cancel')?.addEventListener('click', () => { guarantorModal.style.display = 'none'; });
+  document.getElementById('collateral-cancel')?.addEventListener('click', () => { collateralModal.style.display = 'none'; });
+
+  document.getElementById('guarantor-save')?.addEventListener('click', () => {
+    const modal = guarantorModal;
+    const first = modal.querySelector('input[name=first_name]').value.trim();
+    const last = modal.querySelector('input[name=last_name]').value.trim();
+    const phone = modal.querySelector('input[name=phone_primary]').value.trim();
+    const max = modal.querySelector('input[name=max_liability]').value.trim() || '0';
+    if (!first || !last || !phone) { alert('First name, last name and phone are required'); return; }
+    const form = new FormData();
+    form.append('first_name', first); form.append('last_name', last); form.append('phone_primary', phone); form.append('max_liability', max);
+    fetch('{% url "accounts:guarantor_create_ajax" %}', { method: 'POST', headers: { 'X-CSRFToken': (document.cookie.match('(^|;)\\s*csrftoken\\s*=\\s*([^;]+)')||[]).pop() }, body: form })
+      .then(r => r.json()).then(data => {
+        if (data.error) { alert('Error: ' + data.error); return; }
+        document.querySelectorAll('select[name="guarantor_id"]').forEach(sel => {
+          const opt = document.createElement('option'); opt.value = data.id; opt.textContent = data.text + ' — ' + phone;
+          sel.appendChild(opt);
+          sel.value = data.id;
+          if (typeof jQuery !== 'undefined' && sel.classList.contains('select2-hidden-accessible')) {
+            jQuery(sel).trigger('change');
+          }
+        });
+        guarantorModal.style.display = 'none';
+      }).catch(e => { alert('Network error'); console.error(e); });
+  });
+
+  document.getElementById('collateral-save')?.addEventListener('click', () => {
+    const modal = collateralModal;
+    const desc = modal.querySelector('input[name=desc]').value.trim();
+    const value = modal.querySelector('input[name=value]').value.trim() || '0';
+    if (!desc) { alert('Description is required'); return; }
+    const container = document.getElementById('collateral-rows');
+    const row = document.createElement('div'); row.className = 'collateral-row form-row'; row.style.marginBottom = '8px';
+    row.innerHTML = `
+      <div class="form-group" style="flex:2;">
+        <input type="text" name="collateral_desc" placeholder="e.g. Land title, Motorcycle" value="${desc}">
+      </div>
+      <div class="form-group" style="flex:1;">
+        <input type="number" name="collateral_value" placeholder="Estimated value (UGX)" min="0" step="1000" value="${value}">
+      </div>
+      <button type="button" onclick="this.closest('.collateral-row').remove()"
+              style="background:none;border:none;color:var(--red-400);cursor:pointer;font-size:18px;padding:0 4px;align-self:center;">✕</button>
+    `;
+    container.appendChild(row);
+    collateralModal.style.display = 'none';
+  });
+});
+function addCollateralRow() {
+  const row = document.createElement('div');
+  row.className = 'collateral-row form-row';
+  row.style.marginBottom = '8px';
+  row.innerHTML = `
+    <div class="form-group" style="flex:2;">
+      <input type="text" name="collateral_desc" placeholder="e.g. Land title, Motorcycle">
+    </div>
+    <div class="form-group" style="flex:1;">
+      <input type="number" name="collateral_value" placeholder="Estimated value (UGX)" min="0" step="1000">
+    </div>
+    <button type="button" onclick="this.closest('.collateral-row').remove()"
+            style="background:none;border:none;color:var(--red-400);cursor:pointer;font-size:18px;padding:0 4px;align-self:center;">✕</button>
+  `;
+  document.getElementById('collateral-rows').appendChild(row);
+}
+function addGuarantorRow() {
+  const container = document.getElementById('guarantor-rows');
+  const row = document.createElement('div');
+  row.className = 'guarantor-row form-row';
+  row.style.marginBottom = '8px';
+  row.style.display = 'flex';
+  row.style.gap = '8px';
+  row.style.alignItems = 'center';
+  let options = '';
+  {% for g in available_guarantors %}
+    options += `<option value="{{ g.pk }}">{{ g.full_name }} — {{ g.phone_primary }}</option>`;
+  {% endfor %}
+  row.innerHTML = `
+    <div class="form-group" style="flex:2;">
+      <select name="guarantor_id" class="select2-init"><option value="">— Select guarantor —</option>${options}</select>
+    </div>
+    <div class="form-group" style="flex:1;">
+      <input type="number" name="guarantor_amount" placeholder="Amount (UGX)" min="0" step="1000">
+    </div>
+    <button type="button" onclick="this.closest('.guarantor-row').remove()"
+            style="background:none;border:none;color:var(--red-400);cursor:pointer;font-size:18px;padding:0 4px;">✕</button>
+  `;
+  container.appendChild(row);
+  if (typeof jQuery !== 'undefined') {
+    jQuery(row.querySelector('select')).select2({width: '100%'});
+  }
+}
+</script>
+{% endblock %}

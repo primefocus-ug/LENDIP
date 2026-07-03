@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Payments{% endblock %}
+{% block page_title %}Payments{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'payments:record' %}" class="btn btn-primary btn-sm">+ Record Payment</a>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <form method="get" class="search-filter-bar">
+      <input type="text" name="q" value="{{ search }}" placeholder="Search loan # or client…" style="width:280px">
+      <button type="submit" class="btn btn-secondary btn-sm">Search</button>
+      {% if search %}<a href="{% url 'payments:list' %}" class="btn btn-secondary btn-sm">Clear</a>{% endif %}
+    </form>
+  </div>
+  <div class="table-wrap">
+    {% if payments %}
+    <table class="aba-table">
+      <thead>
+        <tr><th>Date</th><th>Client</th><th>Loan #</th><th>Amount</th><th>Method</th><th>Recorded By</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for p in payments %}
+        <tr>
+          <td class="text-sm">{{ p.payment_date }}</td>
+          <td><a href="{% url 'clients:detail' p.client.pk %}">{{ p.client.full_name }}</a></td>
+          <td class="mono"><a href="{% url 'loans:detail' p.loan.pk %}">{{ p.loan.loan_number }}</a></td>
+          <td class="mono" style="color:var(--green-400)">UGX {{ p.amount_received|floatformat:0|intcomma }}</td>
+          <td><span class="badge badge-muted">{{ p.get_payment_method_display }}</span></td>
+          <td class="text-sm text-muted">{{ p.recorded_by.full_name }}</td>
+          <td>
+            <span class="badge {% if p.status == 'ALLOCATED' %}badge-green{% elif p.status == 'REVERSED' %}badge-red{% else %}badge-amber{% endif %}">
+              {{ p.get_status_display }}
+            </span>
+          </td>
+          <td>
+            {% if p.receipt %}
+            <a href="{% url 'payments:receipt' p.receipt.pk %}" class="btn btn-secondary btn-sm">Receipt</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state"><p>No payments found.</p></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

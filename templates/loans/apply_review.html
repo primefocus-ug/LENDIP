@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Review Loan — {{ client.full_name }}{% endblock %}
+{% block page_title %}Loan Application — Step 4 of 4 Review{% endblock %}
+
+{% block content %}
+<style>
+  .wizard-progress { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:6px; }
+  .wizard-chip { display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-secondary); font-size:12px; font-weight:600; }
+  .wizard-chip.active { background:var(--accent-soft); color:var(--accent); border-color:rgba(37,99,235,0.24); }
+  .wizard-grid { display:grid; grid-template-columns:1.1fr 0.95fr; gap:18px; align-items:start; }
+  .wizard-required { padding:10px 12px; border-left:3px solid var(--accent); background:var(--surface-2); border-radius:8px; margin-bottom:12px; }
+  .wizard-required strong { display:block; margin-bottom:4px; }
+  .wizard-footer { display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:12px; border-top:1px solid var(--border); margin-top:12px; }
+  @media (max-width: 1024px) { .wizard-grid { grid-template-columns:1fr; } }
+</style>
+<div class="card">
+  <div class="card-header">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+      <div>
+        <span class="card-title">Step 4 of 4 · Review</span>
+        <div class="wizard-progress">
+          <span class="wizard-chip">1. Client</span>
+          <span>→</span>
+          <span class="wizard-chip">2. Loan Terms</span>
+          <span>→</span>
+          <span class="wizard-chip">3. Security</span>
+          <span>→</span>
+          <span class="wizard-chip active">4. Review</span>
+        </div>
+      </div>
+      <div class="text-sm text-muted">{{ client.full_name }} · {{ client.client_number }}</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="wizard-required">
+      <strong>Ready to submit</strong>
+      Review the summary below. No additional fields are required before submission.
+    </div>
+    <div class="wizard-grid">
+      <div>
+        <div style="margin-bottom:12px;">
+          <div class="card-subtitle"><strong>Loan Summary</strong></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px;">
+            <div><strong>Product</strong><br>{{ loan.product.name }}</div>
+            <div><strong>Amount</strong><br>UGX {{ loan.principal_amount|floatformat:0|intcomma }}</div>
+            <div><strong>Term</strong><br>{{ loan.term_months }} months</div>
+            <div><strong>Frequency</strong><br>{{ loan.get_repayment_frequency_display }}</div>
+            <div style="grid-column:span 2;"><strong>Purpose</strong><br>{{ loan.purpose|default:'—' }}</div>
+          </div>
+        </div>
+
+        <div style="margin-bottom:12px;">
+          <div class="card-subtitle"><strong>Collateral</strong></div>
+          <div style="margin-top:8px;">
+            {% if collateral_items %}
+            <ul>
+              {% for c in collateral_items %}
+              <li>{{ c.description }} — UGX {{ c.estimated_value|floatformat:0|intcomma }}</li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <div class="text-muted">None</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <div style="margin-bottom:12px;">
+          <div class="card-subtitle"><strong>Guarantors</strong></div>
+          <div style="margin-top:8px;">
+            {% if guarantor_rows %}
+            <ul>
+              {% for g in guarantor_rows %}
+              <li>{{ g.guarantor.full_name }} — UGX {{ g.amount|floatformat:0|intcomma }}</li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <div class="text-muted">None</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <form method="post" action="">
+          {% csrf_token %}
+          <input type="hidden" name="draft_id" value="{{ loan.pk }}">
+          <div class="wizard-footer">
+            <button type="submit" name="action" value="save_draft" class="btn btn-secondary">Save Draft</button>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <a href="{% url 'loans:apply_step3' client.pk %}?draft_id={{ loan.pk }}" class="btn btn-tertiary">← Back</a>
+              <button type="submit" name="action" value="submit" class="btn btn-primary">Submit for Approval →</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Repayment Preview</span></div>
+          <div class="card-body">
+            {% if schedule_rows %}
+              {% include "partials/schedule_table.html" %}
+            {% else %}
+              <div class="empty-state"><p>Loan terms are incomplete; schedule preview unavailable.</p></div>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="card mt-2">
+          <div class="card-header"><span class="card-title">Totals</span></div>
+          <div class="card-body">
+            <div class="summary-totals">
+              <div class="summary-total">
+                <strong>Principal</strong>
+                <div class="summary-total-value">UGX {{ loan.principal_amount|floatformat:0|intcomma }}</div>
+              </div>
+              <div class="summary-total">
+                <strong>Total Interest</strong>
+                <div class="summary-total-value">UGX {{ totals.total_interest|default:'0'|floatformat:0|intcomma }}</div>
+              </div>
+              <div class="summary-total">
+                <strong>Total Repayable</strong>
+                <div class="summary-total-value">UGX {{ totals.total_repayable|default:'0'|floatformat:0|intcomma }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

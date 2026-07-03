@@ -1,0 +1,386 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Loans{% endblock %}
+{% block page_title %}All Loans{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'loans:apply' %}" class="btn btn-primary btn-sm">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+    </svg>
+    New Application
+  </a>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+  /* Enhanced filter bar - single row alignment */
+  .filter-bar-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+  }
+
+  .filter-bar-single-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    flex: 1;
+    padding: 4px 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .filter-bar-single-row::-webkit-scrollbar {
+    height: 4px;
+  }
+
+  .filter-bar-single-row::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 2px;
+  }
+
+  .filter-field {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .filter-field input,
+  .filter-field select {
+    width: 100%;
+    min-width: 160px;
+    padding: 8px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-primary);
+    font-size: 13px;
+    transition: all var(--trans);
+  }
+
+  .filter-field input:focus,
+  .filter-field select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.15);
+    outline: none;
+  }
+
+  .filter-field input::placeholder {
+    color: var(--text-muted);
+  }
+
+  .filter-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  /* Enhanced clickable rows */
+  .loan-table tbody tr.clickable-row {
+    cursor: pointer;
+    transition: background-color 0.15s ease, box-shadow 0.15s ease;
+    position: relative;
+  }
+
+  .loan-table tbody tr.clickable-row:hover {
+    background: var(--bg-hover) !important;
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .loan-table tbody tr.clickable-row:hover td:last-child::after {
+    content: '→';
+    position: absolute;
+    right: 8px;
+    color: var(--accent);
+    font-weight: 600;
+    animation: slideRight 0.2s ease;
+  }
+
+  @keyframes slideRight {
+    from { opacity: 0; transform: translateX(-4px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  /* Table improvements */
+  .loan-table th {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-secondary);
+    padding: 12px 16px;
+    white-space: nowrap;
+  }
+
+  .loan-table td {
+    padding: 14px 16px;
+    vertical-align: middle;
+  }
+
+  .loan-table .mono {
+    font-family: 'Inter', monospace;
+    font-feature-settings: "tnum" 1;
+  }
+
+  /* Badge styles */
+  .badge-green { background: rgba(16, 185, 129, 0.12); color: var(--success); }
+  .badge-amber { background: rgba(245, 158, 11, 0.12); color: var(--warning); }
+  .badge-blue { background: rgba(59, 130, 246, 0.12); color: var(--info); }
+  .badge-teal { background: rgba(6, 182, 212, 0.12); color: var(--cyan); }
+  .badge-red { background: rgba(239, 68, 68, 0.12); color: var(--danger); }
+  .badge-muted { background: rgba(107, 114, 128, 0.1); color: var(--text-muted); }
+
+  [data-theme="dark"] .badge-green { background: rgba(52, 211, 153, 0.15); color: #34D399; }
+  [data-theme="dark"] .badge-amber { background: rgba(251, 191, 36, 0.15); color: #FBBF24; }
+  [data-theme="dark"] .badge-blue { background: rgba(96, 165, 250, 0.15); color: #60A5FA; }
+  [data-theme="dark"] .badge-teal { background: rgba(34, 211, 238, 0.15); color: #22D3EE; }
+  [data-theme="dark"] .badge-red { background: rgba(248, 113, 113, 0.15); color: #F87171; }
+  [data-theme="dark"] .badge-muted { background: rgba(148, 163, 184, 0.15); color: #94A3B8; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* Card header improvements */
+  .card-header-content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .card-header-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .card-header-title h4 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .card-header-subtitle {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  /* Meta info bar */
+  .meta-info-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0 16px;
+    flex-wrap: wrap;
+  }
+
+  .meta-info-bar .text-sm {
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    padding: 48px 24px;
+    color: var(--text-muted);
+  }
+
+  .empty-state .empty-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+    opacity: 0.4;
+  }
+
+  .empty-state p {
+    font-size: 14px;
+    color: var(--text-secondary);
+  }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .filter-bar-single-row {
+      gap: 8px;
+    }
+    .filter-field input,
+    .filter-field select {
+      min-width: 140px;
+    }
+    .card-header-content {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <div class="card-header-content" style="flex:1;">
+      <div class="card-header-title">
+        <div>
+          <h4>Loan Portfolio</h4>
+          <div class="card-header-subtitle">Manage loan applications, approvals, and active loans</div>
+        </div>
+      </div>
+
+      <div class="filter-bar-wrapper">
+        <form method="get" class="filter-bar-single-row">
+          <div class="filter-field">
+            <input type="text" name="q" value="{{ search|default:'' }}" placeholder="Search loan # or client name...">
+          </div>
+          <div class="filter-field">
+            <select name="status" onchange="this.form.submit()">
+              <option value="">All statuses</option>
+              {% for val, label in status_choices %}
+              <option value="{{ val }}" {% if status_filter == val %}selected="selected"{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="filter-field">
+            <select name="staff" onchange="this.form.submit()">
+              <option value="">All staff</option>
+              {% for staff in staff_choices %}
+              <option value="{{ staff.pk }}" {% if staff_filter == staff.pk|stringformat:"s" %}selected="selected"{% endif %}>{{ staff.full_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="filter-actions">
+            <button type="submit" class="btn btn-secondary btn-sm">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              Search
+            </button>
+            {% if search or status_filter or staff_filter %}
+              <a href="{% url 'loans:list' %}" class="btn btn-secondary btn-sm">Clear</a>
+            {% endif %}
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="card-body" style="padding:0;">
+    {% if loans %}
+      <div class="meta-info-bar" style="padding: 16px 20px 0;">
+        <span class="badge badge-blue" style="background: var(--accent-soft); color: var(--accent); padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 600;">
+          {{ loans|length }} loan{{ loans|length|pluralize }}
+        </span>
+        <span class="text-sm">Click on any row to view loan details</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="aba-table loan-table">
+          <thead>
+            <tr>
+              <th>Loan #</th>
+              <th>Client</th>
+              <th>Product</th>
+              <th>Principal (UGX)</th>
+              <th>Outstanding</th>
+              <th>Applied</th>
+              <th>Status</th>
+              <th style="width:80px;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for loan in loans %}
+            <tr data-href="{% url 'loans:detail' loan.pk %}" class="clickable-row" tabindex="0" role="link" aria-label="View {{ loan.loan_number }} details">
+              <td class="mono" style="font-weight: 500; color: var(--accent);">
+                {{ loan.loan_number }}
+              </td>
+              <td>
+                <div style="font-weight: 500; color: var(--text-primary);">{{ loan.client.full_name }}</div>
+                <div style="font-size: 12px; color: var(--text-muted);">{{ loan.client.client_number }}</div>
+              </td>
+              <td style="font-size: 13px; color: var(--text-secondary);">{{ loan.product.name }}</td>
+              <td class="mono" style="font-weight: 500;">{{ loan.principal_amount|floatformat:0|intcomma }}</td>
+              <td class="mono" style="font-weight: 500;{% if loan.outstanding_balance > 0 and loan.is_overdue %} color: var(--danger);{% endif %}">
+                {{ loan.outstanding_balance|floatformat:0|intcomma }}
+              </td>
+              <td style="font-size: 13px; color: var(--text-muted);">{{ loan.application_date }}</td>
+              <td>
+                <span class="badge {% if loan.status == 'ACTIVE' %}badge-green{% elif loan.status == 'PENDING' %}badge-amber{% elif loan.status == 'APPROVED' %}badge-blue{% elif loan.status == 'COMPLETED' %}badge-teal{% elif loan.status == 'REJECTED' or loan.status == 'DEFAULTED' %}badge-red{% else %}badge-muted{% endif %}">
+                  {% if loan.status == 'ACTIVE' %}<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:currentcolor;margin-right:4px;"></span>{% endif %}
+                  {{ loan.get_status_display }}
+                </span>
+              </td>
+              <td>
+                <a href="{% url 'loans:detail' loan.pk %}" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();" data-tooltip="View details">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">📄</div>
+        <p>
+          {% if search %}
+            No loans found matching "{{ search }}".
+          {% else %}
+            No loans have been added yet.
+          {% endif %}
+        </p>
+        {% if not search %}
+          <a href="{% url 'loans:apply' %}" class="btn btn-primary btn-sm" style="margin-top:16px;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            Apply for Loan
+          </a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+  // Make table rows clickable
+  (function() {
+    function shouldIgnore(target) {
+      return target.closest && (target.closest('a') || target.closest('button') || target.closest('input') || target.closest('select'));
+    }
+
+    document.querySelectorAll('.loan-table tbody tr.clickable-row').forEach(function(row) {
+      // Click handler
+      row.addEventListener('click', function(e) {
+        if (shouldIgnore(e.target)) return;
+        var href = row.getAttribute('data-href');
+        if (href) window.location = href;
+      });
+
+      // Keyboard handler
+      row.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          var href = row.getAttribute('data-href');
+          if (href) window.location = href;
+        }
+      });
+    });
+  })();
+</script>
+{% endblock %}

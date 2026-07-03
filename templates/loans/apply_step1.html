@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}New Loan — Select Client{% endblock %}
+{% block page_title %}New Loan Application — Step 1: Select Client{% endblock %}
+
+{% block content %}
+<style>
+  .wizard-progress { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:6px; }
+  .wizard-chip { display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-secondary); font-size:12px; font-weight:600; }
+  .wizard-chip.active { background:var(--accent-soft); color:var(--accent); border-color:rgba(37,99,235,0.24); }
+  .wizard-required { padding:10px 12px; border-left:3px solid var(--accent); background:var(--surface-2); border-radius:8px; margin-bottom:12px; }
+  .wizard-required strong { display:block; margin-bottom:4px; }
+  .wizard-footer { display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:12px; border-top:1px solid var(--border); margin-top:12px; }
+</style>
+<div id="loan-apply-modal" style="display:flex;position:fixed;inset:0;z-index:220;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:16px;">
+  <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:14px;max-width:860px;width:100%;max-height:calc(100vh - 48px);overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.22);">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid var(--border);">
+      <div>
+        <h2 style="margin:0;">New Loan Application</h2>
+        <div class="wizard-progress">
+          <span class="wizard-chip active">1. Client</span>
+          <span>→</span>
+          <span class="wizard-chip">2. Loan Terms</span>
+          <span>→</span>
+          <span class="wizard-chip">3. Security</span>
+          <span>→</span>
+          <span class="wizard-chip">4. Review</span>
+        </div>
+      </div>
+      <button type="button" id="loan-apply-modal-close" class="btn btn-secondary btn-sm">Close</button>
+    </div>
+    <div style="padding:20px;">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Step 1 of 4 · Select Client</span></div>
+        <div class="card-body">
+          <div class="wizard-required">
+            <strong>Required before moving forward</strong>
+            Choose a client to continue the application. Search by name, NIN, or client number.
+          </div>
+          <form method="get" action="">
+            <div class="flex gap-2 mb-3">
+              <input type="search" name="q" id="client-search" class="form-control" placeholder="Type client name, NIN, or client number…" value="{{ search }}">
+              <button type="submit" class="btn btn-primary btn-sm">Search</button>
+            </div>
+          </form>
+
+          {% if clients %}
+          <table class="aba-table">
+            <thead>
+              <tr><th>Client #</th><th>Name</th><th>Phone</th><th>Active Loans</th><th></th></tr>
+            </thead>
+            <tbody>
+              {% for c in clients %}
+              <tr>
+                <td class="mono">{{ c.client_number }}</td>
+                <td>
+                  {{ c.full_name }}
+                  <div class="text-sm text-muted">{{ c.nin }}</div>
+                </td>
+                <td class="text-sm">{{ c.phone_primary }}</td>
+                <td>
+                  {% if c.active_loan_count > 0 %}
+                  <span class="badge badge-amber">{{ c.active_loan_count }} active</span>
+                  {% else %}
+                  <span class="text-muted text-sm">None</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if c.is_blacklisted %}
+                  <span class="badge badge-red">Blacklisted</span>
+                  {% elif c.active_loan_count > 0 %}
+                  <span class="badge badge-amber">Has active loan</span>
+                  {% else %}
+                  <a href="{% url 'loans:apply_step2' c.pk %}" class="btn btn-primary btn-sm">Select →</a>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% elif search %}
+          <div class="empty-state">
+            <p>No clients found for "{{ search }}".</p>
+            <a href="{% url 'clients:create' %}" class="btn btn-secondary btn-sm mt-2">Register New Client</a>
+          </div>
+          {% else %}
+          <div class="empty-state">
+            <p>Search by name, NIN, or client number above.</p>
+          </div>
+          {% endif %}
+        </div>
+        <div class="card-footer">
+          <div class="wizard-footer">
+            <a href="{% url 'loans:list' %}" class="btn btn-tertiary">← Back</a>
+            <a href="#" class="btn btn-primary" onclick="return false;">Next Step →</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-2 text-sm text-muted">
+        Client not registered yet?
+        <a href="{% url 'clients:create' %}">Register new client →</a>
+      </div>
+    </div>
+  </div>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const closeBtn = document.getElementById('loan-apply-modal-close');
+    const modal = document.getElementById('loan-apply-modal');
+    closeBtn?.addEventListener('click', function () {
+      window.location.href = '{% url "loans:list" %}';
+    });
+    modal?.addEventListener('click', function (event) {
+      if (event.target === modal) {
+        window.location.href = '{% url "loans:list" %}';
+      }
+    });
+  });
+</script>
+{% endblock %}

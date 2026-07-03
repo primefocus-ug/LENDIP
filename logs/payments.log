@@ -1,0 +1,18 @@
+2026-06-09 17:10:27 [ERROR] payments: Payment recording failed for loan=becde412-1b2d-42f9-a2e3-c7a943544a79 user=admin (CEO) amount=500000 debug={}
+Traceback (most recent call last):
+  File "C:\Users\aggyd\Documents\AI-CODED\aba_uganda\.venv\Lib\site-packages\django\shortcuts.py", line 86, in get_object_or_404
+    return queryset.get(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aggyd\Documents\AI-CODED\aba_uganda\.venv\Lib\site-packages\django\db\models\query.py", line 649, in get
+    raise self.model.DoesNotExist(
+loans.models.Loan.DoesNotExist: Loan matching query does not exist.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\aggyd\Documents\AI-CODED\aba_uganda\payments\views.py", line 83, in record_payment
+    selected_loan = get_object_or_404(Loan, pk=loan_id, status="ACTIVE")
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aggyd\Documents\AI-CODED\aba_uganda\.venv\Lib\site-packages\django\shortcuts.py", line 88, in get_object_or_404
+    raise Http404(
+django.http.response.Http404: No Loan matches the given query.

@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Apply — {{ client.full_name }}{% endblock %}
+{% block page_title %}Loan Application — Step 3 of 4: Security Details{% endblock %}
+
+{% block content %}
+<style>
+  .wizard-progress { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:6px; }
+  .wizard-chip { display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-secondary); font-size:12px; font-weight:600; }
+  .wizard-chip.active { background:var(--accent-soft); color:var(--accent); border-color:rgba(37,99,235,0.24); }
+  .wizard-grid { display:grid; grid-template-columns:1.1fr 0.95fr; gap:18px; align-items:start; }
+  .wizard-required { padding:10px 12px; border-left:3px solid var(--accent); background:var(--surface-2); border-radius:8px; margin-bottom:12px; }
+  .wizard-required strong { display:block; margin-bottom:4px; }
+  .wizard-footer { display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:12px; border-top:1px solid var(--border); margin-top:12px; }
+  .wizard-section { padding:12px 0; }
+  .wizard-section + .wizard-section { border-top:1px solid var(--border); margin-top:10px; padding-top:14px; }
+  .form-row { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start; }
+  .form-row .form-group { min-width:0; }
+  @media (max-width: 1024px) { .wizard-grid { grid-template-columns:1fr; } }
+</style>
+<div class="card">
+  <div class="card-header">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+      <div>
+        <span class="card-title">Step 3 of 4 · Security</span>
+        <div class="wizard-progress">
+          <span class="wizard-chip">1. Client</span>
+          <span>→</span>
+          <span class="wizard-chip">2. Loan Terms</span>
+          <span>→</span>
+          <span class="wizard-chip active">3. Security</span>
+          <span>→</span>
+          <span class="wizard-chip">4. Review</span>
+        </div>
+      </div>
+      <div class="text-sm text-muted">{{ client.full_name }} · {{ client.client_number }}</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="wizard-grid">
+      <div>
+        <form method="post" action="">
+          {% csrf_token %}
+          <input type="hidden" name="draft_id" value="{{ loan.pk }}">
+
+          <div class="wizard-section">
+            <div class="card-subtitle"><strong>Client & Loan Summary</strong></div>
+            <div style="margin-top:8px;font-size:14px;line-height:1.5;">
+              <div><strong>Client:</strong> {{ client.full_name }}</div>
+              <div><strong>Product:</strong> {{ loan.product.name }}</div>
+              <div><strong>Amount:</strong> UGX {{ loan.principal_amount|floatformat:0|intcomma }}</div>
+              <div><strong>Term:</strong> {{ loan.term_months }} months</div>
+            </div>
+          </div>
+
+          {% if eligibility %}
+          <div class="wizard-section">
+            <div class="card-subtitle"><strong>Eligibility Check</strong></div>
+            <div style="border-left:3px solid {% if eligibility.eligible %}var(--teal-500){% else %}var(--red-400){% endif %};padding:8px 12px;margin-top:8px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <div class="card-title">Eligibility</div>
+                <span class="badge {% if eligibility.eligible %}badge-green{% else %}badge-red{% endif %}">{% if eligibility.eligible %}Eligible{% else %}Not Eligible{% endif %}</span>
+              </div>
+              <div class="text-sm" style="margin-top:6px;"><strong>Income-based max:</strong> UGX {{ eligibility.income_based_max|floatformat:0|intcomma }}</div>
+              <div class="text-sm"><strong>Active debt:</strong> UGX {{ eligibility.active_debt|floatformat:0|intcomma }}</div>
+              <div class="text-sm"><strong>Recommended limit:</strong> UGX {{ eligibility.net_eligible_max|floatformat:0|intcomma }}</div>
+              <div class="text-sm"><strong>Effective minimum:</strong> UGX {{ effective_min|floatformat:0|intcomma }}</div>
+              {% for f in eligibility.flags %}
+              <div class="text-sm text-muted">• {{ f }}</div>
+              {% endfor %}
+            </div>
+          </div>
+          {% endif %}
+
+          <div class="wizard-section">
+            <div class="card-subtitle"><strong>Collateral</strong></div>
+            <div id="collateral-rows" style="margin-top:8px;">
+              {% if security_data.collateral_items %}
+                {% for item in security_data.collateral_items %}
+                <div class="form-row" style="display:flex;gap:8px;margin-bottom:10px;align-items:flex-start;">
+                  <div class="form-group" style="flex:2;">
+                    <label>Description</label>
+                    <input type="text" name="collateral_desc" class="form-control" placeholder="e.g. Land title, Motorcycle" value="{{ item.description }}">
+                  </div>
+                  <div class="form-group" style="flex:1;">
+                    <label>Value (UGX)</label>
+                    <input type="number" name="collateral_value" class="form-control" placeholder="Estimated value" min="0" step="1000" value="{{ item.estimated_value }}">
+                  </div>
+                  <button type="button" onclick="this.closest('.form-row').remove()" class="btn btn-link text-danger" style="align-self:flex-end;">Remove</button>
+                </div>
+                {% endfor %}
+              {% else %}
+                <div class="form-row" style="display:flex;gap:8px;margin-bottom:10px;align-items:flex-start;">
+                  <div class="form-group" style="flex:2;">
+                    <label>Description</label>
+                    <input type="text" name="collateral_desc" class="form-control" placeholder="e.g. Land title, Motorcycle">
+                  </div>
+                  <div class="form-group" style="flex:1;">
+                    <label>Value (UGX)</label>
+                    <input type="number" name="collateral_value" class="form-control" placeholder="Estimated value" min="0" step="1000">
+                  </div>
+                  <button type="button" onclick="this.closest('.form-row').remove()" class="btn btn-link text-danger" style="align-self:flex-end;">Remove</button>
+                </div>
+              {% endif %}
+            </div>
+            <button type="button" onclick="addCollateralRow()" class="btn btn-secondary btn-sm">+ Add Item</button>
+            <div class="form-hint mt-2">Collateral affects the minimum loan floor and security evaluation.</div>
+          </div>
+
+          <div class="wizard-section">
+            <div class="card-subtitle"><strong>Guarantors</strong></div>
+            <div id="guarantor-rows" style="margin-top:8px;">
+              {% if security_data.guarantor_rows %}
+                {% for row in security_data.guarantor_rows %}
+                <div class="form-row" style="display:flex;gap:8px;margin-bottom:10px;align-items:flex-start;">
+                  <div class="form-group" style="flex:2;">
+                    <label>Guarantor</label>
+                    <select name="guarantor_id" class="form-control">
+                      <option value="">— Select guarantor —</option>
+                      {% for g in available_guarantors %}
+                      <option value="{{ g.pk }}" {% if row.guarantor_id == g.pk|stringformat:"s" %}selected{% endif %}>{{ g.full_name }} — {{ g.phone_primary }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="form-group" style="flex:1;">
+                    <label>Amount (UGX)</label>
+                    <input type="number" name="guarantor_amount" class="form-control" placeholder="Amount" min="0" step="1000" value="{{ row.amount }}">
+                  </div>
+                  <button type="button" onclick="this.closest('.form-row').remove()" class="btn btn-link text-danger" style="align-self:flex-end;">Remove</button>
+                </div>
+                {% endfor %}
+              {% else %}
+                <div class="form-row" style="display:flex;gap:8px;margin-bottom:10px;align-items:flex-start;">
+                  <div class="form-group" style="flex:2;">
+                    <label>Guarantor</label>
+                    <select name="guarantor_id" class="form-control">
+                      <option value="">— Select guarantor —</option>
+                      {% for g in available_guarantors %}
+                      <option value="{{ g.pk }}">{{ g.full_name }} — {{ g.phone_primary }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="form-group" style="flex:1;">
+                    <label>Amount (UGX)</label>
+                    <input type="number" name="guarantor_amount" class="form-control" placeholder="Amount" min="0" step="1000">
+                  </div>
+                  <button type="button" onclick="this.closest('.form-row').remove()" class="btn btn-link text-danger" style="align-self:flex-end;">Remove</button>
+                </div>
+              {% endif %}
+            </div>
+            <button type="button" onclick="addGuarantorRow()" class="btn btn-secondary btn-sm">+ Add Guarantor</button>
+            <div class="form-hint mt-2">Add guarantors required for approval. Leave blank if product does not require one.</div>
+          </div>
+
+          <div class="wizard-footer">
+            <button type="submit" name="action" value="save_draft" class="btn btn-secondary">Save Draft</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a href="{% url 'loans:apply_step2' client.pk %}?draft_id={{ loan.pk }}" class="btn btn-tertiary">← Back</a>
+              <button type="submit" name="action" value="continue" class="btn btn-primary">Continue to Review →</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Schedule Preview</span></div>
+          <div class="card-body">
+            {% if schedule_rows %}
+            {% include "partials/schedule_table.html" %}
+            {% else %}
+            <div class="empty-state" style="padding:32px;">
+              <p>Loan terms are required to preview the repayment schedule.</p>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="card mt-2">
+          <div class="card-header"><span class="card-title">Totals</span></div>
+          <div class="card-body">
+            <div class="summary-totals">
+              <div class="summary-total">
+                <strong>Principal</strong>
+                <div class="summary-total-value">UGX {{ loan.principal_amount|floatformat:0|intcomma }}</div>
+              </div>
+              <div class="summary-total">
+                <strong>Total Interest</strong>
+                <div class="summary-total-value">UGX {{ totals.total_interest|default:'0'|floatformat:0|intcomma }}</div>
+              </div>
+              <div class="summary-total">
+                <strong>Total Repayable</strong>
+                <div class="summary-total-value">UGX {{ totals.total_repayable|default:'0'|floatformat:0|intcomma }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function addCollateralRow() {
+  const container = document.getElementById('collateral-rows');
+  const row = document.createElement('div');
+  row.className = 'form-row';
+  row.style.cssText = 'display:flex;gap:8px;margin-bottom:10px;align-items:flex-start;';
+  row.innerHTML = `
+    <div class="form-group" style="flex:2;">
+      <label>Description</label>
+      <input type="text" name="collateral_desc" class="form-control" placeholder="e.g. Land title, Motorcycle">
+    </div>
+    <div class="form-group" style="flex:1;">
+      <label>Value (UGX)</label>
+      <input type="number" name="collateral_value" class="form-control" placeholder="Estimated value" min="0" step="1000">
+    </div>
+    <button type="button" onclick="this.closest('.form-row').remove()" class="btn btn-link text-danger" style="align-self:flex-end;">Remove</button>
+  `;
+  container.appendChild(row);
+}
+
+function addGuarantorRow() {
+  const container = document.getElementById('guarantor-rows');
+  const row = document.createElement('div');
+  row.className = 'form-row';
+  row.style.cssText = 'display:flex;gap:8px;margin-bottom:10px;align-items:flex-start;';
+  let options = '<option value="">— Select guarantor —</option>';
+  {% for g in available_guarantors %}
+  options += '<option value="{{ g.pk }}">{{ g.full_name }} — {{ g.phone_primary }}</option>';
+  {% endfor %}
+  row.innerHTML = `
+    <div class="form-group" style="flex:2;">
+      <label>Guarantor</label>
+      <select name="guarantor_id" class="form-control">${options}</select>
+    </div>
+    <div class="form-group" style="flex:1;">
+      <label>Amount (UGX)</label>
+      <input type="number" name="guarantor_amount" class="form-control" placeholder="Amount" min="0" step="1000">
+    </div>
+    <button type="button" onclick="this.closest('.form-row').remove()" class="btn btn-link text-danger" style="align-self:flex-end;">Remove</button>
+  `;
+  container.appendChild(row);
+}
+</script>
+{% endblock %}
